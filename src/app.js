@@ -1,6 +1,6 @@
 import { demo, compare, money, CURRENCIES, UNITS, blankLine, blankSupplier, MAX_ITEMS, MAX_SUPPLIERS } from './engine.js';
 import { backup, restore, saveLocal, readLocal, exportInputCSV, importInputCSV, report, reportCSV, prepareImportText, STORAGE_KEY } from './io.js';
-import { explainComparison, previewQuote, decimalText } from './explain.js';
+import { explainComparison, previewQuote, decimalText, stockCheck } from './explain.js';
 import { createWriterSession } from './writer.js';
 
 const root = document.querySelector('#app');
@@ -164,13 +164,24 @@ function comparisonExplanation(result) {
     <div class="contribution-total"><span>${t('Итоговая разница','Total difference')}</span><strong data-testid="explained-delta">${signed(explanation.delta)}</strong></div>
     <p class="explanation-note">${t('«+» делает сравниваемое предложение дороже, «−» — дешевле.','“+” makes the compared quote more expensive; “−” makes it cheaper.')} ${t('Влияние скидки','Discount effect')} = ${t('скидка у','discount from')} ${reference} − ${t('скидка у','discount from')} ${competitor}.</p>${excluded}</section>`;
 }
+function stockNotice(item, stock) {
+  let text;
+  const u = unit(item.unit).replace(/\.$/, '');
+  if (stock.kind === 'unchecked') text = t('Наличие не проверено: поле доступного количества пустое.', 'Stock is not checked: the availability field is blank.');
+  else if (stock.kind === 'invalid') text = t('Укажите доступное количество целым числом от 0 до 1 000 000 или оставьте поле пустым, если наличие не проверено.', 'Available stock must be a whole number from 0 to 1,000,000, or leave it blank if not checked.');
+  else if (stock.kind === 'pending') text = t('Для проверки наличия нужна корректная строка с одинаковыми единицами. Количество к покупке не предполагается.', 'Stock check needs a valid line with matching units. No purchase quantity is assumed.');
+  else if (stock.kind === 'short') text = t(`Доступно: ${stock.available} ${u}. К покупке: ${stock.bought} ${u}. Не хватает: ${stock.missing} ${u}. Учтены целые упаковки и MOQ; предложение вне сравнения.`, `Available: ${stock.available} ${u}. To buy: ${stock.bought} ${u}. Short by: ${stock.missing} ${u}. Whole packs and MOQ apply; this quote is excluded.`);
+  else text = t(`Указано наличия: ${stock.available} ${u}. К покупке: ${stock.bought} ${u}.`, `Entered stock: ${stock.available} ${u}. To buy: ${stock.bought} ${u}.`);
+  return `<p class="stock-check stock-${stock.kind}" data-stock="${stock.kind}" role="status">${text}</p>`;
+}
 function quotePreview(item, quote, currency) {
   const preview = previewQuote(item, quote);
-  if (preview.kind === 'invalid') return `<p class="preview-empty">${preview.reason === 'unit' ? t('Единицы не совпадают — проверьте предложение.','Units do not match — review this quote.') : t('Заполните корректную цену, количество, размер упаковки и MOQ, чтобы увидеть расчёт строки.','Enter a valid price, required quantity, pack size and MOQ to see the line calculation.')}</p>`;
+  const stock = stockNotice(item, stockCheck(quote.available, preview.line));
+  if (preview.kind === 'invalid') return `<p class="preview-empty">${preview.reason === 'unit' ? t('Единицы не совпадают — проверьте предложение.','Units do not match — review this quote.') : t('Заполните корректную цену, количество, размер упаковки и MOQ, чтобы увидеть расчёт строки.','Enter a valid price, required quantity, pack size and MOQ to see the line calculation.')}</p>${stock}`;
   const line = preview.line, price = decimalText(line.price,4,state.lang) + ' ' + currency;
   const original = quote.basis === 'pack' ? `${price} ${t('за 1 упаковку','per pack')} (${line.pack} ${unit(item.unit)})` : `${price} ${t('за 1','per 1')} ${unit(item.unit)}`;
   const indicative = preview.indicativeUnitPrice === null ? '' : `<small>${line.price > 0n && preview.indicativeUnitPrice === 0n ? t('Менее 0,0001','Less than 0.0001') : '≈ ' + decimalText(preview.indicativeUnitPrice,4,state.lang)} ${currency}/${unit(item.unit)} · ${t('только справочно; итог из исходной цены упаковки','indicative only; total uses the original pack price')}</small>`;
-  return `<strong>${original}</strong><p>${t('Купить','Buy')} <b>${line.packs} ${t('уп.','packs')} × ${line.pack} = ${line.bought} ${unit(item.unit)}</b> · ${t('излишек','surplus')} ${line.surplus} ${unit(item.unit)}</p><p>${t('Точная стоимость строки','Exact line cost')}: <b>${cash(line.cost,currency)}</b></p>${indicative}<small>${t('Стоимость строки без доставки и сборов.','Line cost excludes delivery and fees.')}</small>`;
+  return `<strong>${original}</strong><p>${t('Купить','Buy')} <b>${line.packs} ${t('уп.','packs')} × ${line.pack} = ${line.bought} ${unit(item.unit)}</b> · ${t('излишек','surplus')} ${line.surplus} ${unit(item.unit)}</p>${stock}<p>${t('Точная стоимость строки','Exact line cost')}: <b>${cash(line.cost,currency)}</b></p>${indicative}<small>${t('Стоимость строки без доставки и сборов.','Line cost excludes delivery and fees.')}</small>`;
 }
 function offerCard(s, o, result) {
   const best = result.winners.includes(s.id);

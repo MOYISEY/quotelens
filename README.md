@@ -46,6 +46,8 @@ The comparison explains the minimum against the nearest complete quote, with sig
 
 The editor also reads the entered price back beside each line: 100 RUB per pack of 12, 2 packs × 12 = 24 units, exact line cost 200 RUB. Selecting 100 per unit instead shows 2,400 RUB. An approximate per-unit price is explicitly indicative; totals always use the original entered price and the existing exact arithmetic. Empty or invalid inputs show an incomplete preview rather than an invented zero.
 
+Entered stock is explained beside the line against the actual whole-pack/MOQ purchase. For example, needing 20 pieces in packs of 6 means buying 24; entered availability of 20 is short by 4. Blank availability stays unchecked, explicit zero is known zero, and invalid/incomplete inputs never invent a purchase quantity. Enough entered stock does not confirm delivery, product comparability or the rest of the quote.
+
 ## Exact calculation
 
 ```text

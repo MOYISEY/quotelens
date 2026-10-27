@@ -1,4 +1,4 @@
-import { calculateLine, roundHalfUp } from './engine.js';
+import { calculateLine, roundHalfUp, integer } from './engine.js';
 
 // Presentation-only derivations from the existing exact result. No input mutation,
 // new ranking rules, unit conversion or use of indicative prices in totals.
@@ -32,6 +32,17 @@ export function previewQuote(item, quote) {
   } catch (error) {
     return { kind: 'invalid', reason: error.message === 'unit' ? 'unit' : 'numbers' };
   }
+}
+
+// Explain stock against the existing exact purchase quantity, never just demand.
+// Optional blank stock remains unchecked; no quantities or eligibility are changed.
+export function stockCheck(value, line) {
+  if (value === '') return { kind: 'unchecked' };
+  let available;
+  try { available = integer(value); } catch { return { kind: 'invalid' }; }
+  if (!line || typeof line.bought !== 'bigint' || line.bought <= 0n) return { kind: 'pending', available };
+  const missing = available < line.bought ? line.bought - available : 0n;
+  return { kind: missing > 0n ? 'short' : 'sufficient', available, bought: line.bought, missing };
 }
 
 // Format scaled integers without a floating-point conversion. Up to four places

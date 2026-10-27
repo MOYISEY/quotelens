@@ -11,3 +11,5 @@
 @media(max-width:760px){.cost-explanation{padding:19px 18px}.cost-explanation .explanation-summary{font-size:13px}.contribution-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:17px 13px;padding:15px 0}.contribution-grid dd{font-size:15px}.contribution-total{align-items:flex-start;font-size:12px}.contribution-total strong{font-size:16px}.quote-preview{padding:12px}.quote-preview>strong{font-size:12px}.quote-preview p{font-size:11px}.quote-preview small{font-size:10px}}
 
 .editing-access{border:0;padding:0;margin:0;min-width:0}.editing-access:disabled input,.editing-access:disabled select,.editing-access:disabled textarea{cursor:not-allowed}#storage-notice .button,#storage-notice .text-button{margin:4px 8px 4px 0}
+
+.quote-preview .stock-check{border-top:1px solid var(--border);margin-top:9px;padding-top:8px;color:var(--muted)}.quote-preview .stock-short,.quote-preview .stock-invalid{color:var(--danger);font-weight:600}.quote-preview .stock-pending{color:var(--amber)}
