@@ -8,9 +8,9 @@ npm test
 npm run build
 ```
 
-Optional reproducible browser smoke: `npm ci --ignore-scripts`, then `npm run test:browser` with Chrome already installed. The thirteen scenarios use a fresh context for each test, a separate loopback server, synthetic fixtures, real file downloads/uploads, explicit assertions, and failure reports. The suite does not attach to an existing browser session. See [setup and coverage](docs/BROWSER-SMOKE.md). The existing GitHub workflow has not been changed to run it.
+Optional reproducible browser smoke: `npm ci --ignore-scripts`, then `npm run test:browser` with Chrome already installed. The sixteen scenarios use a fresh context for each test, a separate loopback server, synthetic fixtures, real file downloads/uploads, explicit assertions, and failure reports. The suite does not attach to an existing browser session. See [setup and coverage](docs/BROWSER-SMOKE.md). The existing GitHub workflow has not been changed to run it.
 
-The 81 tests cover exact decimal parsing and rounding, unit/pack pricing, whole packs, MOQ in item units, surplus, minimum order, stock, zero/empty/negative values, unknown costs, manual comparability, mismatched currency/units, ties, CSV/JSON roundtrips, malformed/oversized input, CSV formula escaping, storage-adapter failures, clean build output, keyboard focus after add/remove/navigation actions, exact signed cost explanations, and normalized line previews.
+The 94 tests cover exact decimal parsing and rounding, unit/pack pricing, whole packs, MOQ in item units, surplus, minimum order, stock, zero/empty/negative values, unknown costs, manual comparability, mismatched currency/units, ties, CSV/JSON roundtrips, malformed/oversized input, CSV formula escaping, storage-adapter failures, clean build output, keyboard focus after add/remove/navigation actions, exact signed cost explanations, normalized line previews, complete grouped blocker reviews, precise field targets, local RU/EN TXT checklists and dirty/quota protection after repeated checklist exports.
 
 Money is tested as integer minor units, including the 20-unit example A 380,000 / B 390,000 / C 388,000 with 4 surplus units, with insufficient-stock D excluded.
 

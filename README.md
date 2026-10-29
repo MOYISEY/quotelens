@@ -48,6 +48,8 @@ The editor also reads the entered price back beside each line: 100 RUB per pack 
 
 Entered stock is explained beside the line against the actual whole-pack/MOQ purchase. For example, needing 20 pieces in packs of 6 means buying 24; entered availability of 20 is short by 4. Blank availability stays unchecked, explicit zero is known zero, and invalid/incomplete inputs never invent a purchase quantity. Enough entered stock does not confirm delivery, product comparability or the rest of the quote.
 
+**What needs review** groups all currently detected blockers by supplier, with shared basket errors shown once. Jump to the relevant field without changing or confirming anything, or download a local RU/EN TXT checklist for manual follow-up. No messages are sent. TXT is a current-input snapshot, not a backup or purchasing recommendation. See [quote review and architecture](docs/QUOTE-REVIEW.md).
+
 ## Exact calculation
 
 ```text
