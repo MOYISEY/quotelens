@@ -32,7 +32,7 @@ export function storageHub(initial, locks = lockManager()) {
 export async function boot(hub, extra = {}) {
   const handlers = new Map(), listeners = new Map(), downloads = [];
   const client = { handlers }; hub.clients.push(client);
-  const root = { innerHTML: '', addEventListener: (name, fn) => listeners.set(name, fn), querySelector: () => null };
+  const root = { innerHTML: '', addEventListener: (name, fn) => listeners.set(name, fn), querySelector: () => null, querySelectorAll: () => [] };
   const storage = {
     getItem(key) { if (hub.denyRead) throw Error('synthetic read denial'); return hub.records.get(key) ?? null; },
     setItem(key, value) {

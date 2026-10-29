@@ -124,3 +124,47 @@ test('shared basket jump is single and readonly tab can export checklist without
   expect(await page.evaluate(() => Object.fromEntries(Object.entries(localStorage)))).toEqual(before);
   await other.close();
 });
+
+for (const width of [1280, 390]) {
+  test(`${width}px: preserve open and closed review groups through TXT and RU/EN`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await cleanStart(page);
+    const value = structuredClone(basket); value.items[0].spec = ''; value.suppliers[0].fees = '';
+    await importBasket(page, value);
+    const shared = page.locator('[data-review-basket]');
+    const north = page.locator('[data-review-supplier="north"]');
+    const budget = group(page);
+    async function flags(sharedOpen, northOpen, budgetOpen) {
+      await expect(shared, 'Shared basket disclosure retains its chosen state').toHaveJSProperty('open', sharedOpen);
+      await expect(north, 'North supplier disclosure retains its chosen state').toHaveJSProperty('open', northOpen);
+      await expect(budget, 'Budget supplier disclosure retains its chosen state').toHaveJSProperty('open', budgetOpen);
+    }
+    await flags(true, false, false);
+    await north.locator('summary').focus(); await page.keyboard.press('Enter');
+    await shared.locator('summary').click();
+    await flags(false, true, false);
+    const first = await checklist(page, info, `disclosure-${width}-first.txt`);
+    await flags(false, true, false);
+    for (const lang of ['ru', 'en']) {
+      await page.getByRole('button', { name: lang.toUpperCase(), exact: true }).click();
+      await flags(false, true, false);
+      for (let repeat = 0; repeat < 2; repeat++) {
+        const downloaded = await checklist(page, info, `disclosure-${width}-${lang}-${repeat}.txt`, lang === 'ru' ? 'Скачать проверку TXT' : 'Download review TXT');
+        expect(downloaded.text).toContain(lang === 'ru' ? 'Проверка предложений' : 'Quote review');
+        if (lang === 'en') expect(downloaded.text).toBe(first.text);
+        await flags(false, true, false);
+      }
+    }
+    // Remember explicitly closed groups too, not only a set of open groups.
+    await north.locator('summary').click(); await budget.locator('summary').click(); await shared.locator('summary').click();
+    await flags(true, false, true);
+    await checklist(page, info, `disclosure-${width}-reversed.txt`);
+    await page.getByRole('button', { name: 'RU', exact: true }).click(); await flags(true, false, true);
+    await page.getByRole('button', { name: 'EN', exact: true }).click(); await flags(true, false, true);
+    await expectNoOverflow(page); await panel(page).scrollIntoViewIfNeeded();
+    await screenshot(page, info, `disclosure-${width}-preserved.png`);
+    // Disclosure is UI-only: no new backup/storage field, and a fresh page uses defaults.
+    expect(JSON.parse(await page.evaluate(() => localStorage.getItem('quotelens.v1')))).toEqual(value);
+    await page.reload(); await flags(true, false, false);
+  });
+}

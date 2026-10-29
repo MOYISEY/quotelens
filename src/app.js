@@ -90,6 +90,10 @@ function actionFocus(action, id) {
   return `[data-action="${action}"]${id ? `[data-id="${id}"]` : ''}`;
 }
 function render(focusSelector) {
+  // Preserve only existing comparison disclosures through this DOM replacement.
+  // UI state stays out of quote inputs, storage and backup/export formats.
+  const reviewKey = group => group.hasAttribute('data-review-basket') ? 'basket' : `supplier:${group.dataset.reviewSupplier}`;
+  const reviewOpen = new Map([...root.querySelectorAll('.review-group')].map(group => [reviewKey(group), group.open]));
   const focused = document.activeElement?.closest('[data-action]');
   const restoreFocus = focusSelector || (focused ? actionFocus(focused.dataset.action, focused.dataset.id) : null);
   const result = compare(state);
@@ -108,6 +112,10 @@ function render(focusSelector) {
       ${tab === 'compare' ? comparison(result) : tab === 'edit' ? `<fieldset class="editing-access" ${canEdit() ? '' : 'disabled'}>${editor(result)}</fieldset>` : tab === 'files' ? files() : method()}
       <footer><span>QuoteLens <span class="muted">/ MVP 0.1</span></span><p>${t('Инструмент оценки, не гарантия выгодности покупки. Условия и качество подтверждаете вы.','An estimation tool, not a guarantee of a good purchase. You verify terms and quality.')}</p><span class="footer-local">${t('Без аккаунта · без отправки данных','No account · no data uploads')}</span></footer>
     </main>`;
+  for (const group of root.querySelectorAll('.review-group')) {
+    const key = reviewKey(group);
+    if (reviewOpen.has(key)) group.open = reviewOpen.get(key);
+  }
   const target = restoreFocus && root.querySelector(restoreFocus);
   if (target && !target.disabled) target.focus();
 }

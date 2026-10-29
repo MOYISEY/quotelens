@@ -13,7 +13,7 @@ npm test
 npm run test:browser
 ```
 
-`npm ci --ignore-scripts` installs the lockfile and does not run install hooks. The commands do not download browser binaries or system packages. `test:browser` builds `dist`, starts its own static server on `127.0.0.1:4832`, runs sixteen tests in headless Chrome, and stops its server. It does not connect to the public demo or a user's Chrome profile. Each test gets a new isolated browser context and empty storage. No saved authentication, persistent browser profile or app-state injection is used.
+`npm ci --ignore-scripts` installs the lockfile and does not run install hooks. The commands do not download browser binaries or system packages. `test:browser` builds `dist`, starts its own static server on `127.0.0.1:4832`, runs eighteen tests in headless Chrome, and stops its server. It does not connect to the public demo or a user's Chrome profile. Each test gets a new isolated browser context and empty storage. No saved authentication, persistent browser profile or app-state injection is used.
 
 The port must be free. The runner refuses to reuse an existing server rather than test an unknown app. To use another port in PowerShell:
 
@@ -31,7 +31,7 @@ The eight core smoke scenarios are retained. Three additional data-durability sc
 
 Two stock-input scenarios add inline availability/purchase/shortage checks, repeated and invalid input, cancelled import and JSON/CSV restoration. They reuse synthetic data and the same isolated local runner.
 
-Three quote-review scenarios add complete blocker lists and precise field focus, escaped supplier text, repeated local TXT downloads, RU/EN390px keyboard, actual JSON/CSV import/cancel/reload, and a real second read-only tab whose TXT export leaves all storage keys unchanged. The suite now has16 cases. See [quote review](QUOTE-REVIEW.md).
+Three quote-review scenarios add complete blocker lists and precise field focus, escaped supplier text, repeated local TXT downloads, RU/EN390px keyboard, actual JSON/CSV import/cancel/reload, and a real second read-only tab whose TXT export leaves all storage keys unchanged. Two disclosure regressions at1280px and390px also verify chosen open/closed states through repeated TXT exports and RU/EN switches, unchanged saved inputs, and default UI state after reload. The suite now has18 cases. See [quote review](QUOTE-REVIEW.md).
 
 ## Assertions and scope
 

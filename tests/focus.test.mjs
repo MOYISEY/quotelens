@@ -18,6 +18,7 @@ async function harness() {
   const listeners={};let html='';
   const root={
     addEventListener(type,listener){listeners[type]=listener;},
+    querySelectorAll(){return [];}, // Disclosures are covered by native browser tests.
     set innerHTML(value){html=value;document.activeElement=body;},get innerHTML(){return html;},
     querySelector(selector){
       const expected=[...selector.matchAll(/\[([^=]+)="([^"]+)"\]/g)].map(v=>[v[1],v[2]]);
