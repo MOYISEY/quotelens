@@ -8,6 +8,7 @@ import * as io from '../src/io.js';
 import * as explain from '../src/explain.js';
 import * as writer from '../src/writer.js';
 import * as review from '../src/review.js';
+import * as threshold from '../src/threshold.js';
 
 // Run the actual UI controller against a small DOM adapter. Replacing innerHTML
 // discards focus just as the browser does; selectors resolve real rendered tags.
@@ -38,7 +39,7 @@ async function harness() {
   const records=new Map();const storage={getItem:key=>records.get(key)??null,setItem:(key,value)=>records.set(key,value)};
   const data=engine.demo();data.items=data.items.slice(0,1);data.suppliers=data.suppliers.slice(0,2);data.lang='en';
   io.saveLocal(storage,data);
-  const context={...engine,...io,...explain,...writer,...review,navigator:{locks:{request:(name,options,fn)=>Promise.resolve(fn({name}))}},document,window:{addEventListener(){}},localStorage:storage,crypto:{randomUUID},structuredClone,Intl,setTimeout,URL,Blob};
+  const context={...engine,...io,...explain,...writer,...review,...threshold,navigator:{locks:{request:(name,options,fn)=>Promise.resolve(fn({name}))}},document,window:{addEventListener(){}},localStorage:storage,crypto:{randomUUID},structuredClone,Intl,setTimeout,URL,Blob};
   vm.runInNewContext(source+'\nglobalThis.__ready=ready;',context);
   await context.__ready;
   function click(selector){const node=root.querySelector(selector);assert.ok(node,selector);assert.equal(node.disabled,false);node.focus();listeners.click({target:node});return document.activeElement;}

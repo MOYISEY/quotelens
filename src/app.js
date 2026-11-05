@@ -3,6 +3,7 @@ import { backup, restore, saveLocal, readLocal, exportInputCSV, importInputCSV, 
 import { explainComparison, previewQuote, decimalText, stockCheck } from './explain.js';
 import { createWriterSession } from './writer.js';
 import { issueMessage, quoteReview, reviewText } from './review.js';
+import { deliveryThreshold } from './threshold.js';
 
 const root = document.querySelector('#app');
 let state = demo(), tab = 'compare', activeSupplier = null, staged = null, importText = '', importError = '', toast = '', previous = null, storageBlocked = false, storageError = false, storageConflict = false;
@@ -189,6 +190,30 @@ function quotePreview(item, quote, currency) {
   const indicative = preview.indicativeUnitPrice === null ? '' : `<small>${line.price > 0n && preview.indicativeUnitPrice === 0n ? t('Менее 0,0001','Less than 0.0001') : '≈ ' + decimalText(preview.indicativeUnitPrice,4,state.lang)} ${currency}/${unit(item.unit)} · ${t('только справочно; итог из исходной цены упаковки','indicative only; total uses the original pack price')}</small>`;
   return `<strong>${original}</strong><p>${t('Купить','Buy')} <b>${line.packs} ${t('уп.','packs')} × ${line.pack} = ${line.bought} ${unit(item.unit)}</b> · ${t('излишек','surplus')} ${line.surplus} ${unit(item.unit)}</p>${stock}<p>${t('Точная стоимость строки','Exact line cost')}: <b>${cash(line.cost,currency)}</b></p>${indicative}<small>${t('Стоимость строки без доставки и сборов.','Line cost excludes delivery and fees.')}</small>`;
 }
+function thresholdView(s, result) {
+  const value = deliveryThreshold(state, result, s.id);
+  if (value.kind === 'known') return '';
+  const attrs = `class="delivery-threshold" data-testid="threshold-${esc(s.id)}" data-threshold-kind="${value.kind}"`;
+  if (value.kind === 'unavailable') {
+    const reasons = {
+      'delivery-input': t('Исправьте доставку. Только пустое поле обозначает неизвестную сумму; неверное число не подменяется нулём.', 'Correct the delivery input. Only a blank field means unknown; an invalid number is not replaced with zero.'),
+      'other-inputs': t('Нужны все прочие числовые данные, сопоставимые товары и выполненные условия заказа. См. причины исключения.', 'All other numeric inputs, comparable products and valid order conditions are needed. Review the exclusion reasons.'),
+      'no-reference': t('Нет полного сопоставимого предложения для ориентира. Неполные предложения не сравниваем между собой.', 'There is no complete comparable quote to use as a benchmark. Incomplete quotes are not compared with each other.')
+    };
+    return `<div ${attrs}><strong>${t('Порог доставки не рассчитан','Delivery threshold unavailable')}</strong><p>${reasons[value.reason] || t('Недостаточно данных.','Insufficient data.')}</p></div>`;
+  }
+  const names = value.referenceIds.map(id => esc(state.suppliers.find(supplier => supplier.id === id)?.name || t('Без названия','Unnamed'))).join(', ');
+  let outcome;
+  if (value.kind === 'positive') outcome = `<strong>${t('Условно дешевле при доставке до','Conditionally cheaper with delivery up to')} <span data-testid="threshold-max">${cash(value.maxStrictlyCheaper)}</span> ${t('включительно.','inclusive.')}</strong><p>${t('Равный итог при доставке','Equal total at delivery')} <b data-testid="threshold-tie">${cash(value.tieAt)}</b>. ${t('Выше этого порога — дороже ориентира.','Above this threshold costs more than the benchmark.')}</p>`;
+  else if (value.kind === 'zero') outcome = `<strong>${t('Бесплатная доставка даёт только равный итог.','Free delivery would only tie the benchmark.')}</strong><p>${t('Любая положительная доставка делает сценарий дороже.','Any positive delivery makes this scenario more expensive.')}</p>`;
+  else if (value.kind === 'already-higher') outcome = `<strong>${t('Неотрицательная доставка не сделает итог ниже.','No nonnegative delivery can make this total lower.')}</strong><p>${t('Даже при условной доставке 0 сумма на','Even with hypothetical delivery of 0, the amount is')} ${cash(-value.tieAt)} ${t('выше ориентира.','above the benchmark.')}</p>`;
+  else outcome = `<strong>${t('Условно ниже ориентира во всём диапазоне доставки 0–','Conditionally below the benchmark throughout delivery range 0–')}${cash(value.deliveryLimit)}.</strong><p>${t('Математическое равенство при','Mathematical tie at')} ${cash(value.tieAt)} ${t('выходит за лимит поля доставки.','is beyond the delivery input limit.')}</p>`;
+  return `<div ${attrs}><p class="threshold-label">${t('УСЛОВНЫЙ СЦЕНАРИЙ ДОСТАВКИ','CONDITIONAL DELIVERY SCENARIO')}</p>${outcome}
+    <p>${value.completeCount === 1 ? t('Ориентир — единственное полное предложение','Benchmark — the only complete quote') : t('Ориентир — наименьший итог только из полных предложений','Benchmark — lowest total among complete quotes only')}: ${names}, <b>${cash(value.referenceTotal)}</b>.</p>
+    <p class="threshold-formula" data-testid="threshold-formula">T = ${cash(value.referenceTotal)} − (${cash(value.goods)} − ${cash(value.discount)} + ${cash(value.fees)}) = ${cash(value.tieAt)}</p>
+    <p class="threshold-note">${t('При неизменных введённых товарах, скидке и сборах. Доставка остаётся неизвестной; предложение не ранжируется. Шаг суммы — 0,01.','Assumes entered goods, discount and fees stay unchanged. Delivery is still unknown; this quote is not ranked. Money step: 0.01.')}</p>
+    ${!value.costsConfirmed ? `<p class="threshold-warning" data-testid="threshold-unconfirmed">${t('Полнота остальных расходов не подтверждена. Неуказанные расходы в сценарий не включены.','Completeness of other costs is unconfirmed. Unentered costs are not included in this scenario.')}</p>` : ''}</div>`;
+}
 function offerCard(s, o, result) {
   const best = result.winners.includes(s.id);
   const status = !o.eligible ? t('Вне сравнения','Excluded') : best ? result.winners.length > 1 ? t('Равный минимум','Tied lowest') : t('Минимальный итог','Lowest total') : t('Полное предложение','Complete quote');
@@ -197,6 +222,7 @@ function offerCard(s, o, result) {
     <h3>${esc(s.name)||t('Новый поставщик','New supplier')}</h3><div class="offer-total" data-testid="total-${esc(s.id)}">${cash(o.total,s.currency)}</div><p class="total-caption">${o.total === null ? t('Полный итог неизвестен','Full total unknown') : !o.eligible ? t('Известная сумма · условия не проверены','Known sum · terms not verified') : t('За всю корзину с расходами','Whole basket, costs included')}</p>
     <dl class="cost-list"><div><dt>${t('Товары','Goods')}</dt><dd>${cash(o.goods,s.currency)}</dd></div><div><dt>${t('Скидка на товары','Goods discount')}</dt><dd>${o.discount === null ? '—' : '−' + cash(o.discount,s.currency)}</dd></div><div><dt>${t('Доставка','Delivery')}</dt><dd class="${o.shipping === null ? 'unknown' : ''}">${o.shipping === null ? t('Неизвестно','Unknown') : cash(o.shipping,s.currency)}</dd></div><div><dt>${t('Прочие сборы','Other fees')}</dt><dd>${o.fees === null ? t('Неизвестно','Unknown') : cash(o.fees,s.currency)}</dd></div></dl>
     <div class="delta ${best ? 'is-best' : ''}">${o.delta === null ? t('Не ранжируется','Not ranked') : o.delta === 0n ? t('Минимум среди полных','Lowest among complete quotes') : '+' + cash(o.delta,s.currency) + t(' к минимуму',' above lowest')}</div>
+    ${thresholdView(s, result)}
     ${o.issues.length ? `<details class="issues"><summary>${o.issues.length} ${t('причин исключения','exclusion reasons')}</summary><ul>${o.issues.map(v => `<li>${esc(issueText(v))}</li>`).join('')}</ul></details>` : ''}
     <details class="calculation"><summary>${t('Формулы и количество','Formulas & quantities')}</summary><div class="formula-lines">${state.items.map(item => {
       const line = o.lines.find(v => v.itemId === item.id), q = s.lines[item.id];

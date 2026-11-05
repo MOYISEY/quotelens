@@ -50,6 +50,8 @@ Entered stock is explained beside the line against the actual whole-pack/MOQ pur
 
 **What needs review** groups all currently detected blockers by supplier, with shared basket errors shown once. Jump to the relevant field without changing or confirming anything, or download a local RU/EN TXT checklist for manual follow-up. No messages are sent. TXT is a current-input snapshot, not a backup or purchasing recommendation. See [quote review and architecture](docs/QUOTE-REVIEW.md).
 
+For unknown delivery, a **conditional threshold** can show when the entered amounts would tie a complete benchmark. Example:360 full total minus268 entered costs without delivery gives92;91.99 would be lower,92 a tie. The actual delivery/total stay unknown and the quote stays excluded. Other missing numbers or comparability problems block this calculation; unconfirmed cost completeness has a visible assumption warning. See [threshold formula, edge cases and limits](docs/DELIVERY-THRESHOLD.md).
+
 ## Exact calculation
 
 ```text

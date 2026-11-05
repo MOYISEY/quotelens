@@ -6,6 +6,7 @@ import * as io from '../../src/io.js';
 import * as explain from '../../src/explain.js';
 import * as writer from '../../src/writer.js';
 import * as review from '../../src/review.js';
+import * as threshold from '../../src/threshold.js';
 
 export function lockManager() {
   let held = null;
@@ -49,7 +50,7 @@ export async function boot(hub, extra = {}) {
     createElement: () => ({ click() { downloads.at(-1).handedOff = true; } }),
   };
   const context = vm.createContext({
-    ...engine, ...io, ...explain, ...writer, ...review, ...extra, document, localStorage: storage,
+    ...engine, ...io, ...explain, ...writer, ...review,...threshold, ...extra, document, localStorage: storage,
     navigator: { locks: hub.locks }, window: { addEventListener: (name, fn) => handlers.set(name, fn) },
     crypto: { randomUUID }, structuredClone, Blob, Intl, Promise,
     URL: { createObjectURL(blob) { downloads.push({ blob, handedOff: false }); return 'blob:synthetic'; }, revokeObjectURL() {} },
