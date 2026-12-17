@@ -2,6 +2,8 @@ import { demo, compare, money, CURRENCIES, UNITS, blankLine, blankSupplier, MAX_
 import { backup, restore, saveLocal, readLocal, exportInputCSV, importInputCSV, report, reportCSV, prepareImportText, STORAGE_KEY } from './io.js';
 import { explainComparison, previewQuote, decimalText, stockCheck } from './explain.js';
 import { createWriterSession } from './writer.js';
+import { issueMessage, quoteReview, reviewText } from './review.js';
+import { deliveryThreshold } from './threshold.js';
 
 const root = document.querySelector('#app');
 let state = demo(), tab = 'compare', activeSupplier = null, staged = null, importText = '', importError = '', toast = '', previous = null, storageBlocked = false, storageError = false, storageConflict = false;
@@ -16,28 +18,7 @@ const unit = value => ({ pcs: t('шт.', 'pcs'), pair: t('пар', 'pairs'), set
 const cash = (value, currency = state.currency) => money(value, currency, state.lang);
 const symbol = `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="14" height="14" rx="2"/><path d="M8 9h6M8 13h4m5 4 4 4"/></svg>`;
 
-function issueText(issue) {
-  const map = {
-    currency: t('Валюта отличается. Пересчёта курсов нет.', 'Different currency. No exchange conversion.'),
-    quantity: t('Требуемое количество: целое число от 1 до 1 000 000.', 'Required quantity must be an integer from 1 to 1,000,000.'),
-    itemSpec: t('Укажите название и спецификацию товара.', 'Enter the item name and specification.'),
-    unit: t('Единицы не совпадают. Подтвердите данные вручную.', 'Units do not match. Review the source manually.'),
-    supplierName: t('Укажите название поставщика.', 'Enter a supplier name.'),
-    missing: t('Нет предложения на товар.', 'Missing item offer.'),
-    lineNumbers: t('Проверьте цену (до 4 знаков), упаковку ≥ 1 и MOQ ≥ 0. Количества целые.', 'Check price (up to 4 decimals), pack ≥ 1 and MOQ ≥ 0. Quantities must be integers.'),
-    confirm: t('Подтвердите одинаковый товар и качество.', 'Confirm the same product and quality.'),
-    shipping: t('Доставка неизвестна или некорректна. Для бесплатной укажите 0.', 'Delivery is unknown or invalid. Enter 0 for free delivery.'),
-    fees: t('Обязательные сборы неизвестны или некорректны.', 'Mandatory fees are unknown or invalid.'),
-    minimum: t('Минимальная сумма товаров неизвестна или некорректна.', 'Minimum goods amount is unknown or invalid.'),
-    discount: t('Скидка должна быть от 0 до 100%, до 2 знаков.', 'Discount must be 0–100%, up to 2 decimals.'),
-    costs: t('Не подтверждена полнота обязательных расходов.', 'Completeness of mandatory costs is not confirmed.'),
-    minimumUnmet: t('Минимальная сумма заказа не достигнута. Автодобора нет.', 'Minimum goods order is not met. No automatic top-up.'),
-    stock: t('Недостаточно доступного количества с учётом упаковок.', 'Available stock cannot cover the required packs.'),
-    stockNumber: t('Наличие: целое число ≥ 0 или пустое поле.', 'Stock must be an integer ≥ 0, or blank.')
-  };
-  const item = state.items.find(v => v.id === issue.itemId);
-  return `${item ? item.name + ': ' : ''}${map[issue.code] || issue.code}`;
-}
+function issueText(issue) { return issueMessage(issue, state); }
 function persist() {
   if (!canEdit()) return false;
   dirty = true;
@@ -103,13 +84,17 @@ function field(label, value, attrs = '', hint = '') {
 }
 function select(label, content, attrs) { return `<label class="field"><span>${label}</span><select ${attrs}>${content}</select></label>`; }
 function checkbox(label, checked, attrs) { return `<label class="check"><input type="checkbox" ${checked ? 'checked' : ''} ${attrs}><span>${label}</span></label>`; }
-const editActions = new Set(['new','add-item','remove-item','add-supplier','remove-supplier','review-import','apply-import','undo-import']);
+const editActions = new Set(['new','add-item','remove-item','add-supplier','remove-supplier','review-import','apply-import','undo-import','review-issue']);
 function button(label, action, className = 'button', attrs = '') { return `<button class="${className}" data-action="${action}" ${!canEdit() && editActions.has(action) ? 'disabled' : ''} ${attrs}>${label}</button>`; }
 
 function actionFocus(action, id) {
   return `[data-action="${action}"]${id ? `[data-id="${id}"]` : ''}`;
 }
 function render(focusSelector) {
+  // Preserve only existing comparison disclosures through this DOM replacement.
+  // UI state stays out of quote inputs, storage and backup/export formats.
+  const reviewKey = group => group.hasAttribute('data-review-basket') ? 'basket' : `supplier:${group.dataset.reviewSupplier}`;
+  const reviewOpen = new Map([...root.querySelectorAll('.review-group')].map(group => [reviewKey(group), group.open]));
   const focused = document.activeElement?.closest('[data-action]');
   const restoreFocus = focusSelector || (focused ? actionFocus(focused.dataset.action, focused.dataset.id) : null);
   const result = compare(state);
@@ -128,6 +113,10 @@ function render(focusSelector) {
       ${tab === 'compare' ? comparison(result) : tab === 'edit' ? `<fieldset class="editing-access" ${canEdit() ? '' : 'disabled'}>${editor(result)}</fieldset>` : tab === 'files' ? files() : method()}
       <footer><span>QuoteLens <span class="muted">/ MVP 0.1</span></span><p>${t('Инструмент оценки, не гарантия выгодности покупки. Условия и качество подтверждаете вы.','An estimation tool, not a guarantee of a good purchase. You verify terms and quality.')}</p><span class="footer-local">${t('Без аккаунта · без отправки данных','No account · no data uploads')}</span></footer>
     </main>`;
+  for (const group of root.querySelectorAll('.review-group')) {
+    const key = reviewKey(group);
+    if (reviewOpen.has(key)) group.open = reviewOpen.get(key);
+  }
   const target = restoreFocus && root.querySelector(restoreFocus);
   if (target && !target.disabled) target.focus();
 }
@@ -145,8 +134,26 @@ function comparison(result) {
   <section class="section"><div class="section-title"><div><h2>${t('Предложения поставщиков','Supplier quotes')}</h2><p>${t('Сравниваем всю корзину у одного поставщика.','Comparing the whole basket from one supplier.')}</p></div>${button(t('Редактировать →','Edit quotes →'),'edit','text-button')}</div>
     <div class="offer-grid">${state.suppliers.map((s,i) => offerCard(s, result.offers[i], result)).join('')}</div>
   </section>
+  ${reviewPanel(result)}
   <section class="basket-summary panel"><div class="section-title"><div><h2>${t('Что нужно купить','What you need')}</h2><p>${state.items.length} ${t('позиции · спецификация обязательна','items · specification required')}</p></div>${button(t('Изменить корзину','Edit basket'),'edit','text-button')}</div><div class="basket-lines">${state.items.map((item,i) => `<div class="basket-line"><span class="item-index">${String(i+1).padStart(2,'0')}</span><div><strong>${esc(item.name)||'—'}</strong><p>${esc(item.spec)||t('Спецификация не указана','Missing specification')}</p></div><span class="quantity">${esc(item.quantity)||'—'} <small>${unit(item.unit)}</small></span></div>`).join('')}</div></section>`;
 }
+function reviewPanel(result) {
+  const review = quoteReview(state, result);
+  if (!review.issueCount) return '';
+  const rows = (entries, group, id = '') => entries.map((entry, index) => {
+    const message = issueText(entry.issue);
+    return `<li data-review-code="${esc(entry.issue.code)}"><span>${esc(message)}</span>${entry.target ? button(t('Перейти к полю','Review field'), 'review-issue', 'text-button', `data-review-group="${group}" data-id="${esc(id)}" data-review-index="${index}" aria-label="${esc(t('Перейти к полю','Review field') + ': ' + message)}"`) : ''}</li>`;
+  }).join('');
+  return `<section class="panel quote-review" data-testid="quote-review" aria-labelledby="quote-review-title"><div class="section-title"><div><h2 id="quote-review-title">${t('Что ещё проверить','What needs review')}</h2><p data-testid="review-count">${t('Пунктов проверки','Checks to review')}: ${review.issueCount}. ${t('Эти предложения остаются вне сравнения.','These quotes remain excluded.')}</p></div>${button(t('Скачать проверку TXT','Download review TXT'),'download-review','button secondary')}</div><p class="review-intro">${t('Перейдите к полю или скачайте список для ручного уточнения. Ничего не отправляется поставщикам.','Jump to a field or download a checklist for manual follow-up. Nothing is sent to suppliers.')}</p>
+    ${review.basket.length ? `<details class="review-group" open data-review-basket><summary>${t('Сначала общая корзина','Shared basket first')} <span>${review.basket.length}</span></summary><ul>${rows(review.basket, 'basket')}</ul></details>` : ''}
+    ${review.suppliers.filter(supplier => supplier.entries.length).map(supplier => `<details class="review-group" data-review-supplier="${esc(supplier.id)}"><summary>${esc(supplier.name) || t('Без названия','Unnamed')} <span>${supplier.entries.length}</span></summary><ul>${rows(supplier.entries, 'supplier', supplier.id)}</ul></details>`).join('')}</section>`;
+}
+
+function reviewFocus(target) {
+  return `[data-scope="${target.scope}"][data-field="${target.field}"]` +
+    (target.id ? `[data-id="${CSS.escape(target.id)}"]` : '') + (target.item ? `[data-item="${CSS.escape(target.item)}"]` : '');
+}
+
 function comparisonExplanation(result) {
   const explanation = explainComparison(result);
   const name = id => esc(state.suppliers.find(s => s.id === id)?.name || t('Без названия','Unnamed'));
@@ -183,6 +190,30 @@ function quotePreview(item, quote, currency) {
   const indicative = preview.indicativeUnitPrice === null ? '' : `<small>${line.price > 0n && preview.indicativeUnitPrice === 0n ? t('Менее 0,0001','Less than 0.0001') : '≈ ' + decimalText(preview.indicativeUnitPrice,4,state.lang)} ${currency}/${unit(item.unit)} · ${t('только справочно; итог из исходной цены упаковки','indicative only; total uses the original pack price')}</small>`;
   return `<strong>${original}</strong><p>${t('Купить','Buy')} <b>${line.packs} ${t('уп.','packs')} × ${line.pack} = ${line.bought} ${unit(item.unit)}</b> · ${t('излишек','surplus')} ${line.surplus} ${unit(item.unit)}</p>${stock}<p>${t('Точная стоимость строки','Exact line cost')}: <b>${cash(line.cost,currency)}</b></p>${indicative}<small>${t('Стоимость строки без доставки и сборов.','Line cost excludes delivery and fees.')}</small>`;
 }
+function thresholdView(s, result) {
+  const value = deliveryThreshold(state, result, s.id);
+  if (value.kind === 'known') return '';
+  const attrs = `class="delivery-threshold" data-testid="threshold-${esc(s.id)}" data-threshold-kind="${value.kind}"`;
+  if (value.kind === 'unavailable') {
+    const reasons = {
+      'delivery-input': t('Исправьте доставку. Только пустое поле обозначает неизвестную сумму; неверное число не подменяется нулём.', 'Correct the delivery input. Only a blank field means unknown; an invalid number is not replaced with zero.'),
+      'other-inputs': t('Нужны все прочие числовые данные, сопоставимые товары и выполненные условия заказа. См. причины исключения.', 'All other numeric inputs, comparable products and valid order conditions are needed. Review the exclusion reasons.'),
+      'no-reference': t('Нет полного сопоставимого предложения для ориентира. Неполные предложения не сравниваем между собой.', 'There is no complete comparable quote to use as a benchmark. Incomplete quotes are not compared with each other.')
+    };
+    return `<div ${attrs}><strong>${t('Порог доставки не рассчитан','Delivery threshold unavailable')}</strong><p>${reasons[value.reason] || t('Недостаточно данных.','Insufficient data.')}</p></div>`;
+  }
+  const names = value.referenceIds.map(id => esc(state.suppliers.find(supplier => supplier.id === id)?.name || t('Без названия','Unnamed'))).join(', ');
+  let outcome;
+  if (value.kind === 'positive') outcome = `<strong>${t('Условно дешевле при доставке до','Conditionally cheaper with delivery up to')} <span data-testid="threshold-max">${cash(value.maxStrictlyCheaper)}</span> ${t('включительно.','inclusive.')}</strong><p>${t('Равный итог при доставке','Equal total at delivery')} <b data-testid="threshold-tie">${cash(value.tieAt)}</b>. ${t('Выше этого порога — дороже ориентира.','Above this threshold costs more than the benchmark.')}</p>`;
+  else if (value.kind === 'zero') outcome = `<strong>${t('Бесплатная доставка даёт только равный итог.','Free delivery would only tie the benchmark.')}</strong><p>${t('Любая положительная доставка делает сценарий дороже.','Any positive delivery makes this scenario more expensive.')}</p>`;
+  else if (value.kind === 'already-higher') outcome = `<strong>${t('Неотрицательная доставка не сделает итог ниже.','No nonnegative delivery can make this total lower.')}</strong><p>${t('Даже при условной доставке 0 сумма на','Even with hypothetical delivery of 0, the amount is')} ${cash(-value.tieAt)} ${t('выше ориентира.','above the benchmark.')}</p>`;
+  else outcome = `<strong>${t('Условно ниже ориентира во всём диапазоне доставки 0–','Conditionally below the benchmark throughout delivery range 0–')}${cash(value.deliveryLimit)}.</strong><p>${t('Математическое равенство при','Mathematical tie at')} ${cash(value.tieAt)} ${t('выходит за лимит поля доставки.','is beyond the delivery input limit.')}</p>`;
+  return `<div ${attrs}><p class="threshold-label">${t('УСЛОВНЫЙ СЦЕНАРИЙ ДОСТАВКИ','CONDITIONAL DELIVERY SCENARIO')}</p>${outcome}
+    <p>${value.completeCount === 1 ? t('Ориентир — единственное полное предложение','Benchmark — the only complete quote') : t('Ориентир — наименьший итог только из полных предложений','Benchmark — lowest total among complete quotes only')}: ${names}, <b>${cash(value.referenceTotal)}</b>.</p>
+    <p class="threshold-formula" data-testid="threshold-formula">T = ${cash(value.referenceTotal)} − (${cash(value.goods)} − ${cash(value.discount)} + ${cash(value.fees)}) = ${cash(value.tieAt)}</p>
+    <p class="threshold-note">${t('При неизменных введённых товарах, скидке и сборах. Доставка остаётся неизвестной; предложение не ранжируется. Шаг суммы — 0,01.','Assumes entered goods, discount and fees stay unchanged. Delivery is still unknown; this quote is not ranked. Money step: 0.01.')}</p>
+    ${!value.costsConfirmed ? `<p class="threshold-warning" data-testid="threshold-unconfirmed">${t('Полнота остальных расходов не подтверждена. Неуказанные расходы в сценарий не включены.','Completeness of other costs is unconfirmed. Unentered costs are not included in this scenario.')}</p>` : ''}</div>`;
+}
 function offerCard(s, o, result) {
   const best = result.winners.includes(s.id);
   const status = !o.eligible ? t('Вне сравнения','Excluded') : best ? result.winners.length > 1 ? t('Равный минимум','Tied lowest') : t('Минимальный итог','Lowest total') : t('Полное предложение','Complete quote');
@@ -191,6 +222,7 @@ function offerCard(s, o, result) {
     <h3>${esc(s.name)||t('Новый поставщик','New supplier')}</h3><div class="offer-total" data-testid="total-${esc(s.id)}">${cash(o.total,s.currency)}</div><p class="total-caption">${o.total === null ? t('Полный итог неизвестен','Full total unknown') : !o.eligible ? t('Известная сумма · условия не проверены','Known sum · terms not verified') : t('За всю корзину с расходами','Whole basket, costs included')}</p>
     <dl class="cost-list"><div><dt>${t('Товары','Goods')}</dt><dd>${cash(o.goods,s.currency)}</dd></div><div><dt>${t('Скидка на товары','Goods discount')}</dt><dd>${o.discount === null ? '—' : '−' + cash(o.discount,s.currency)}</dd></div><div><dt>${t('Доставка','Delivery')}</dt><dd class="${o.shipping === null ? 'unknown' : ''}">${o.shipping === null ? t('Неизвестно','Unknown') : cash(o.shipping,s.currency)}</dd></div><div><dt>${t('Прочие сборы','Other fees')}</dt><dd>${o.fees === null ? t('Неизвестно','Unknown') : cash(o.fees,s.currency)}</dd></div></dl>
     <div class="delta ${best ? 'is-best' : ''}">${o.delta === null ? t('Не ранжируется','Not ranked') : o.delta === 0n ? t('Минимум среди полных','Lowest among complete quotes') : '+' + cash(o.delta,s.currency) + t(' к минимуму',' above lowest')}</div>
+    ${thresholdView(s, result)}
     ${o.issues.length ? `<details class="issues"><summary>${o.issues.length} ${t('причин исключения','exclusion reasons')}</summary><ul>${o.issues.map(v => `<li>${esc(issueText(v))}</li>`).join('')}</ul></details>` : ''}
     <details class="calculation"><summary>${t('Формулы и количество','Formulas & quantities')}</summary><div class="formula-lines">${state.items.map(item => {
       const line = o.lines.find(v => v.itemId === item.id), q = s.lines[item.id];
@@ -243,6 +275,7 @@ function files() {
   return `<section class="files-grid"><div class="panel file-panel"><p class="eyebrow">${t('ЛОКАЛЬНЫЕ ФАЙЛЫ','LOCAL FILES')}</p><h2>${t('Возьмите расчёт с собой','Take your calculation with you')}</h2><p>${t('Файлы создаются в браузере. Ничего не загружается на сервер.','Files are created in your browser. Nothing is uploaded to a server.')}</p><div class="export-list">
     <div><strong>${t('Резервная копия JSON','JSON backup')}</strong><p>${t('Все поля, неизвестные значения и ручные подтверждения. Для восстановления.','Every field, unknown value and manual confirmation. Use to restore.')}</p>${button(t('Скачать JSON','Download JSON'),'download-backup','button secondary')}</div>
     <div><strong>${t('Расчёт JSON + CSV','Calculation JSON + CSV')}</strong><p>${t('JSON — входные данные, формулы и точные значения в копейках/центах; CSV — удобная таблица результатов.','JSON includes inputs and exact amounts in minor units; CSV gives a readable results table.')}</p><div class="row-actions">${button(t('Расчёт JSON','Calculation JSON'),'download-report','button secondary')}${button(t('Результат CSV','Results CSV'),'download-results','button secondary')}</div></div>
+    <div><strong>${t('Список проверки TXT','Review checklist TXT')}</strong><p>${t('Все блокирующие проверки по текущей корзине. Для ручного уточнения; не резервная копия и не отправка поставщикам.','All blocking checks from the current basket. For manual follow-up; not a backup or a message to suppliers.')}</p>${button(t('Скачать проверку TXT','Download review TXT'),'download-review','button secondary')}</div>
     <div><strong>${t('Шаблон CSV','CSV template')}</strong><p>${t('Текущая корзина в формате импорта: строка на товар × поставщик. Понятная схема — ниже.','Current basket in import format: one row per item × supplier. Schema explained below.')}</p>${button(t('Скачать шаблон CSV','Download CSV template'),'download-template','button secondary')}</div></div></div>
     <div class="panel file-panel"><p class="eyebrow">${t('ИМПОРТ С ПРОВЕРКОЙ','REVIEWED IMPORT')}</p><h2>${t('Восстановить или импортировать','Restore or import')}</h2><p>${t('JSON сохраняет подтверждения. CSV сбрасывает их: качество и полноту расходов нужно проверить заново.','JSON preserves confirmations. CSV resets them: review quality and cost completeness again.')}</p>
       <label class="file-picker"><span>${t('Выбрать CSV или JSON (до 1 МБ)','Choose CSV or JSON (up to 1 MB)')}</span><input id="file-input" type="file" ${canEdit() ? '' : 'disabled'} accept=".csv,.json,text/csv,application/json"></label>
@@ -358,6 +391,11 @@ root.addEventListener('click',e=>{
   else if(action==='memory-only'&&!writer.owns&&['unsupported','unavailable'].includes(writer.status)) {memoryOnly=true;}
   else if(action==='retry-save') {persist();}
   else if(action==='edit-supplier') {tab='edit';activeSupplier=el.dataset.id;focusSelector=`[data-scope="supplier"][data-id="${activeSupplier}"][data-field="name"]`;}
+  else if(action==='review-issue') {
+    const review=quoteReview(state,compare(state)), index=Number(el.dataset.reviewIndex);
+    const entry=el.dataset.reviewGroup==='basket' ? review.basket[index] : review.suppliers.find(s=>s.id===el.dataset.id)?.entries[index];
+    if(entry?.target) {tab='edit';activeSupplier=['supplier','line'].includes(entry.target.scope)?entry.target.id:null;focusSelector=reviewFocus(entry.target);}
+  }
   else if(action==='export')tab='files';
   else if(action==='new') {
     checkpoint();storageBlocked=false;storageConflict=false;
@@ -388,6 +426,7 @@ root.addEventListener('click',e=>{
   else if(action==='cancel-import')staged=null;
   else if(action==='apply-import'&&staged) {checkpoint();state=staged;staged=null;storageBlocked=false;storageConflict=false;persist();tab='compare';toast=t('Импорт применён. Проверьте сопоставимость и расходы каждого предложения.','Import applied. Review comparability and costs for every quote.');}
   else if(action==='undo-import'&&previous) {const next=previous;checkpoint();state=next;storageBlocked=false;storageConflict=false;persist();toast=t('Предыдущая корзина восстановлена.','Previous basket restored.');}
+  else if(action==='download-review') {download(reviewText(state,compare(state)),'quotelens-review.txt','text/plain;charset=utf-8');return;}
   else if(action==='download-backup') {download(backup(state),'quotelens-backup.json','application/json');return;}
   else if(action==='download-report') {download(report(state),'quotelens-calculation.json','application/json');return;}
   else if(action==='download-results') {download(reportCSV(state),'quotelens-results.csv','text/csv;charset=utf-8');return;}

@@ -5,6 +5,8 @@ import * as engine from '../../src/engine.js';
 import * as io from '../../src/io.js';
 import * as explain from '../../src/explain.js';
 import * as writer from '../../src/writer.js';
+import * as review from '../../src/review.js';
+import * as threshold from '../../src/threshold.js';
 
 export function lockManager() {
   let held = null;
@@ -31,7 +33,7 @@ export function storageHub(initial, locks = lockManager()) {
 export async function boot(hub, extra = {}) {
   const handlers = new Map(), listeners = new Map(), downloads = [];
   const client = { handlers }; hub.clients.push(client);
-  const root = { innerHTML: '', addEventListener: (name, fn) => listeners.set(name, fn), querySelector: () => null };
+  const root = { innerHTML: '', addEventListener: (name, fn) => listeners.set(name, fn), querySelector: () => null, querySelectorAll: () => [] };
   const storage = {
     getItem(key) { if (hub.denyRead) throw Error('synthetic read denial'); return hub.records.get(key) ?? null; },
     setItem(key, value) {
@@ -48,7 +50,7 @@ export async function boot(hub, extra = {}) {
     createElement: () => ({ click() { downloads.at(-1).handedOff = true; } }),
   };
   const context = vm.createContext({
-    ...engine, ...io, ...explain, ...writer, ...extra, document, localStorage: storage,
+    ...engine, ...io, ...explain, ...writer, ...review,...threshold, ...extra, document, localStorage: storage,
     navigator: { locks: hub.locks }, window: { addEventListener: (name, fn) => handlers.set(name, fn) },
     crypto: { randomUUID }, structuredClone, Blob, Intl, Promise,
     URL: { createObjectURL(blob) { downloads.push({ blob, handedOff: false }); return 'blob:synthetic'; }, revokeObjectURL() {} },
